@@ -10,7 +10,7 @@ from pathlib import Path
 from . import db as dbm
 from .schema import CONTRACT_VERSION
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 
 
 def new(entry: str, mode: str, config_hash: str, workspace_id: str) -> dict:

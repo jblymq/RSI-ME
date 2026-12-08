@@ -2,7 +2,7 @@
 
 把本机 ZCode / Claude Code / Cursor 的 AI 协作记录，整理成**按天可读、按项目可查、按期间可举证**的本地台账。事实存 SQLite，人读的存 Markdown 视图；工作习惯按能力拆成可被任意 Agent 选择性加载的 Skill。档案数据只落在独立私有根，工程目录只放代码、模板与设计。
 
-> 当前版本 **v0.1.1-M0**（台账契约 v2）：骨架、CLI 骨架与不变量检查可用；采集/提炼/视图/举证按 M1–M4 分阶段实施。实现状态以 [skill/ai-work-archive/SKILL.md](skill/ai-work-archive/SKILL.md) 的「当前状态」为准，本文不夸大。
+> 当前版本 **v0.2.0**（台账契约 v3）：三端采集、元数据入库、元数据日报已能端到端运行；语义提炼、规则、画像、举证尚未实现。实现状态以 [skill/ai-work-archive/SKILL.md](skill/ai-work-archive/SKILL.md) 的「当前状态」为准，本文不夸大。
 
 ## 这是什么
 
@@ -30,13 +30,16 @@
 | 台账 schema（20 表、枚举 CHECK、WAL、`locators.db` 隔离） | 已实现（契约 v2） |
 | 单写锁（心跳 + 持有者校验）与运行回执 | 已实现 |
 | 不变量门禁（断链/双链、绝对路径、凭据、frontmatter、schema） | 已实现，`lint` 与 pytest 共用 |
-| ZCode 采集适配器 + `collect`（只读快照、批次、幂等、逐日回放审计） | 已实现（M1 进行中；真实库已回放 2026-08-27 起） |
-| Claude / Cursor 采集适配器 | 未实现（M1–M2） |
-| 候选提炼、入库校验、项目归属、游标推进 | 未实现（M2；M1 的 collect 不推进游标） |
-| 日报九节 / 项目页 / 分类页 / `AGENT_INDEX.md` | 未实现（M3） |
-| 举证导出、正式定时任务 | 未实现（M4） |
+| 三端采集适配器 + `collect`（只读、批次、幂等、独立对账） | 已实现；真实库 2026-08-27 起逐日回放通过 |
+| 入库（元数据模式）+ 稳定事件身份 + 游标推进 + 项目自动登记 | 已实现（契约 v3） |
+| `daily` 编排 + 九节日报（元数据模式）+ 项目页 + 索引 + `AGENT_INDEX.md` | 已实现 |
+| `query` 只读查询、`project` 维护、逐日回放审计工具 | 已实现 |
+| 语义提炼（决策 / 问题 / 产物 / 待办）、脱敏模型输入 `prepare-batch` | 未实现（需要模型端点） |
+| 规则、画像、举证导出、正式定时任务 | 未实现 |
 
-`prepare-batch`、`daily`、`query`、`review` 等已注册但只打印「未实现」并以退出码 2 结束——不会编造输出。`collect` 目前仅支持 ZCode 来源。
+`prepare-batch`、`rules`、`review`、`profile`、`work-item` 已注册但只打印「未实现」并以退出码 2 结束——不会编造输出。
+
+**元数据模式**表示：日报如实列出会话（时间、项目、标题、消息与工具计数），但第 3–6 节里需要读懂内容的部分（决策、问题、产物、待办）明确标注「未启用语义提炼」，不做推断。
 
 ## 快速开始
 
@@ -56,8 +59,16 @@ cp awa.config.example.json awa.config.json
 # 3) 自检 / 看状态 / 初始化私有根 / 体检
 python3 skill/ai-work-archive/scripts/awa.py probe --out /tmp/awa-probe
 python3 skill/ai-work-archive/scripts/awa.py status
-python3 skill/ai-work-archive/scripts/awa.py render
 python3 skill/ai-work-archive/scripts/awa.py lint
+
+# 4) 每日入口：采集 → 入库 → 日报（在 awa.config.json 里启用来源）
+python3 skill/ai-work-archive/scripts/awa.py daily --date 2026-12-08
+python3 skill/ai-work-archive/scripts/awa.py render          # 全量：日报/项目页/索引/AGENT_INDEX
+python3 skill/ai-work-archive/scripts/awa.py query --day 2026-12-08
+python3 skill/ai-work-archive/scripts/awa.py project list    # 待确认项目用 confirm / rename 处理
+
+# 5) 历史回填：一份快照跑一段日期，逐日采集+入库并对账
+python3 skill/ai-work-archive/scripts/replay.py --source all --from 2026-08-27 --to 2026-12-08 --commit
 ```
 
 根目录解析顺序：`--root` > `AWA_ROOT` 环境变量 > `~/.config/ai-work-archive/awa.config.json` > 工程内 `awa.config.json`（向上查找）。含 `<占位符>` 的配置视为未配置；写操作拒绝默认写当前目录。

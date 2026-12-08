@@ -1,7 +1,7 @@
 # RSI_ME 个人 AI 工作档案：详细设计规格 v1.1（审计稿）
 
 - 日期：2026-12-08
-- 状态：**当前代码为 M0、台账契约 v2；可演进分类与稳定事件身份是后续规格，未实现。** §5.3 保留现有 v2 DDL 基线；§5.4 和 §14.1 的新存储契约随对应阶段单独验收，不将规格版本当作数据库版本。工程与调度背景见 [ai-engineering.md](ai-engineering.md)。
+- 状态：**当前代码为 v0.2.0、台账契约 v3：三端采集、稳定事件身份、元数据入库与元数据日报已实现；语义提炼、可演进分类、规则、画像、举证未实现。** §5.3 保留现有 v2 DDL 基线；§5.4 和 §14.1 的新存储契约随对应阶段单独验收，不将规格版本当作数据库版本。工程与调度背景见 [ai-engineering.md](ai-engineering.md)。
 - 审计方式：§18 是编号决策清单，逐条回复「采纳 / 改 X / 否」即可；未裁决项按推荐值执行。
 - 事实基线：三端来源结构、magpie 机制、ZCode 调度接口均于 2026-12-08 只读核查，证据见 [open-source-notes.md](open-source-notes.md) 与本文件引用；未实测项统一标 `[未实测]`，不得当作承诺。
 
@@ -223,6 +223,8 @@ Batch 1─n Event；Cursor 按 source_instance+stream 独立推进
 | `event.actor` | `user` `assistant` `tool` `human_confirm` |
 | `event.confidence` | `high` `medium` `low` |
 | `sensitivity` | `public` `internal` `private` |
+> 契约 v3（2026-12-08）：新增 `event_identity`（§5.4.1 稳定事件身份），入库时按身份查找，重跑不新增事件、不改已登记 ID。
+
 | `artifact_version.availability` | `unverified` `available` `changed` `missing` `no_permission` |
 | `evidence.status` | `model_claim` `located` `verified` `confirmed` `contradicted` `stale` |
 | `claim.review_state` | `draft` `pending_review` `approved` `rejected` `superseded` |
@@ -285,6 +287,12 @@ CREATE TABLE event_source(
   role TEXT NOT NULL,                                  -- primary|supporting
   PRIMARY KEY(event_id, raw_ref_id),
   CHECK (role IN ('primary','supporting')));
+
+CREATE TABLE event_identity(
+  source_instance_id TEXT NOT NULL REFERENCES source_instance(id),
+  locator TEXT NOT NULL, anchor TEXT NOT NULL, fact_slot TEXT NOT NULL,
+  event_id TEXT NOT NULL UNIQUE REFERENCES event(id),
+  PRIMARY KEY(source_instance_id, locator, anchor, fact_slot));
 
 CREATE TABLE work_item(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),

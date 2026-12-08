@@ -7,9 +7,9 @@ description: 整理个人 AI 工作记录为日报、项目台账与举证材料
 
 ## 当前状态（随发布更新，先读这里）
 
-- 已实现（v0.1.1-M0，契约 v2）：`probe` / `status` / `lint` / `render`（台账初始化 + index.md；WAL、枚举约束、locators.db）。
-- 已实现（M1 进行中）：`collect` 仅支持 `--source zcode`——只读快照、按日窗口产出元数据批次、幂等、游标不推进；逐日回放审计用 `scripts/replay.py`。
-- 未实现（命令存在但只打印「未实现」并以退出码 2 结束，不编造输出）：prepare-batch / ingest-candidates / daily / rules / review / profile / query / project / work-item（用只读 Markdown 与 `status` 兜底）。
+- 已实现（v0.2.0，契约 v3）：`probe` / `status` / `lint` / `render`（日报、项目页、索引、AGENT_INDEX）；`collect`（zcode / claude / cursor）；`ingest-candidates`（元数据模式）；`daily` 编排；`query`；`project list/confirm/rename`。
+- 日报为**元数据模式**：列会话（时间、项目、标题、计数）；决策、问题、产物、待办各节标注「未启用语义提炼」，不推断。
+- 未实现（命令存在但只打印「未实现」并以退出码 2 结束，不编造输出）：prepare-batch / rules / review / profile / work-item（需要模型或证据链）。
 - 工程与设计文档在仓库 `docs/`；自动化任务操作说明在仓库 `AUTOMATION.md`。
 
 ## 路由表
@@ -19,9 +19,9 @@ description: 整理个人 AI 工作记录为日报、项目台账与举证材料
 | 自检/探针（建任务前） | — | `python3 skill/ai-work-archive/scripts/awa.py probe --out <目录>` |
 | 看运行状态/游标 | — | `awa.py status` |
 | 体检 | — | `awa.py lint` |
-| 初始化/重建档案根 | references/daily.md | `awa.py render --root <独立私有根>` |
-| 查某天/项目/产物 | AGENT_INDEX → 对应 Markdown | 只读回答 + 引用；无匹配明说「无记录」 |
-| 整理日报 | references/daily.md | M1+，当前返回「未实现」 |
+| 初始化/重建档案根 | references/daily.md | `awa.py render --root <独立私有根>`（全量视图） |
+| 查某天/项目/产物 | AGENT_INDEX → 对应 Markdown；`awa.py query --day/--project` | 只读回答 + 引用；无匹配明说「无记录」 |
+| 整理日报 | references/daily.md | `awa.py daily --date <日>`（元数据模式；模型模式未接入） |
 | 习惯规则 | references/workstyle.md | 只读已生效规则；提案走 `meta/proposals/` |
 | 举证 | references/review.md | M4+，当前返回「未实现」 |
 
