@@ -29,7 +29,7 @@ def test_probe_hard_failure_exit_3(tmp_path):
 
 
 def test_unimplemented_commands_stub(capsys):
-    for name in ("daily", "collect", "query", "review"):
+    for name in ("rules", "review", "profile", "prepare-batch", "work-item"):
         assert run_cli(name) == 2
     assert "未实现" in capsys.readouterr().err
 
