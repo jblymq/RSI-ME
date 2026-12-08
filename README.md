@@ -30,12 +30,13 @@
 | 台账 schema（20 表、枚举 CHECK、WAL、`locators.db` 隔离） | 已实现（契约 v2） |
 | 单写锁（心跳 + 持有者校验）与运行回执 | 已实现 |
 | 不变量门禁（断链/双链、绝对路径、凭据、frontmatter、schema） | 已实现，`lint` 与 pytest 共用 |
-| ZCode / Claude / Cursor 采集适配器 | 未实现（M1–M2） |
-| 候选提炼、入库校验、项目归属 | 未实现（M2） |
+| ZCode 采集适配器 + `collect`（只读快照、批次、幂等、逐日回放审计） | 已实现（M1 进行中；真实库已回放 2026-08-27 起） |
+| Claude / Cursor 采集适配器 | 未实现（M1–M2） |
+| 候选提炼、入库校验、项目归属、游标推进 | 未实现（M2；M1 的 collect 不推进游标） |
 | 日报九节 / 项目页 / 分类页 / `AGENT_INDEX.md` | 未实现（M3） |
 | 举证导出、正式定时任务 | 未实现（M4） |
 
-未实现命令（`collect`、`daily`、`query`、`review` 等）已注册但只打印「未实现」并以退出码 2 结束——不会编造输出。
+`prepare-batch`、`daily`、`query`、`review` 等已注册但只打印「未实现」并以退出码 2 结束——不会编造输出。`collect` 目前仅支持 ZCode 来源。
 
 ## 快速开始
 
