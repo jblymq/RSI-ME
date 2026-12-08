@@ -1,7 +1,7 @@
 # RSI_ME 个人 AI 工作档案：详细设计规格 v1.0（审计稿）
 
 - 日期：2026-12-08
-- 状态：**设计规格，未实现**。本文件取代 `design.md` v0.1 中关于 `events/*.jsonl` 的早期存储设想；总览仍可读 [design.md](design.md)，工程与调度背景见 [ai-engineering.md](ai-engineering.md)。
+- 状态：**设计规格，未实现**。本文件是唯一事实规格（已取代 v0.1 讨论稿 `design.md`，含其 `events/*.jsonl` 早期存储设想）；工程与调度背景见 [ai-engineering.md](ai-engineering.md)。
 - 审计方式：§18 是编号决策清单，逐条回复「采纳 / 改 X / 否」即可；未裁决项按推荐值执行。
 - 事实基线：三端来源结构、magpie 机制、ZCode 调度接口均于 2026-12-08 只读核查，证据见 [open-source-notes.md](open-source-notes.md) 与本文件引用；未实测项统一标 `[未实测]`，不得当作承诺。
 
@@ -135,7 +135,7 @@ RSI_ME/
 ├── AGENTS.md                      # 薄入口：路由 + 红线 + 验收命令
 ├── AUTOMATION.md                  # 定时任务使用说明（已成稿）
 ├── awa.config.json                # 本地配置（不入库；示例见附录 B）
-├── docs/                          # 设计、调研、架构图、示例、subsystems/（五份子系统不变量）
+├── docs/                          # 设计、调研、subsystems/（五份子系统不变量）
 ├── engineering/
 │   ├── backlog.md                 # 已批准改进项（数据，非提示词）
 │   ├── lessons.md                 # 工程教训（Seen N× 升级）

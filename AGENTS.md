@@ -5,7 +5,7 @@
 ## 这是什么
 
 - 事实规格：[docs/detailed-design.md](docs/detailed-design.md)（表结构、流水线、CLI、验收）
-- 背景与总览：[docs/design.md](docs/design.md)、[docs/ai-engineering.md](docs/ai-engineering.md)
+- 工程与调度背景：[docs/ai-engineering.md](docs/ai-engineering.md)
 - 定时任务操作：[AUTOMATION.md](AUTOMATION.md)
 - 子系统不变量：[docs/subsystems/](docs/subsystems/)（改代码前先读对应子系统）
 
