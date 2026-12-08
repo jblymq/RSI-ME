@@ -7,8 +7,8 @@ description: 整理个人 AI 工作记录为日报、项目台账与举证材料
 
 ## 当前状态（随发布更新，先读这里）
 
-- 已实现（v0.1.0-M0）：`probe` / `status` / `lint` / `render`（台账初始化 + index.md）。
-- 未实现（不可调用，返回「未实现」而不是编造）：collect / prepare-batch / ingest-candidates / daily / rules / review / profile / query（用只读 Markdown 与 `status` 兜底）。
+- 已实现（v0.1.1-M0，契约 v2）：`probe` / `status` / `lint` / `render`（台账初始化 + index.md；WAL、枚举约束、locators.db）。
+- 未实现（命令存在但只打印「未实现」并以退出码 2 结束，不编造输出）：collect / prepare-batch / ingest-candidates / daily / rules / review / profile / query / project / work-item（用只读 Markdown 与 `status` 兜底）。
 - 工程与设计文档在仓库 `docs/`；自动化任务操作说明在仓库 `AUTOMATION.md`。
 
 ## 路由表

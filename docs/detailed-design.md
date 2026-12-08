@@ -142,7 +142,7 @@ RSI_ME/
 │   └── release.md                 # 发布记录：版本、脚本哈希、批准人
 ├── skill/ai-work-archive/
 │   ├── SKILL.md                   # ≤150 行路由
-│   ├── references/                # 8 个操作流程（见 §12.2）
+│   ├── references/                # 9 个操作流程（见 §12.2）+ data-contract.md + ops.md
 │   ├── assets/templates/          # 日报/项目页/提案/回执模板
 │   └── scripts/
 │       ├── awa.py                 # 唯一 CLI 入口
@@ -207,6 +207,8 @@ Batch 1─n Event；Cursor 按 source_instance+stream 独立推进
 
 ### 5.2 枚举（冻结，新增走 schema 版本）
 
+> 契约 v2（2026-12-08）起，下列枚举以 CHECK 约束落库；DDL 与 `schema.py` 保持逐字一致，违例在写入时即被拒绝。
+
 | 枚举 | 取值 |
 |---|---|
 | `event.kind` | `task` `decision` `artifact` `delivery` `bug` `review` `learning` `admin` |
@@ -224,6 +226,9 @@ Batch 1─n Event；Cursor 按 source_instance+stream 独立推进
 
 ```sql
 PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+
+CREATE TABLE meta(
+  key TEXT PRIMARY KEY, value TEXT NOT NULL);          -- contract_version 等
 
 CREATE TABLE source_instance(
   id TEXT PRIMARY KEY, source TEXT NOT NULL,           -- zcode|claude|cursor
@@ -244,7 +249,8 @@ CREATE TABLE batch(
   status TEXT NOT NULL,                                -- open|collected|distilled|committed|failed
   adapter_version TEXT NOT NULL, stats TEXT NOT NULL DEFAULT '{}',
   started_at TEXT NOT NULL, finished_at TEXT,
-  UNIQUE(source_instance_id, window_start, window_end, upper_bound));
+  UNIQUE(source_instance_id, window_start, window_end, upper_bound),
+  CHECK (status IN ('open','collected','distilled','committed','failed')));
 
 CREATE TABLE raw_ref(
   id TEXT PRIMARY KEY, source_instance_id TEXT NOT NULL,
@@ -259,13 +265,19 @@ CREATE TABLE event(
   actor TEXT NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '',
   project_id TEXT REFERENCES project(id), work_item_id TEXT REFERENCES work_item(id),
   confidence TEXT NOT NULL, sensitivity TEXT NOT NULL DEFAULT 'internal',
-  batch_id TEXT NOT NULL REFERENCES batch(id), created_at TEXT NOT NULL);
+  batch_id TEXT NOT NULL REFERENCES batch(id), created_at TEXT NOT NULL,
+  CHECK (kind IN ('task','decision','artifact','delivery','bug','review','learning','admin')),
+  CHECK (status IN ('planned','in_progress','done','blocked','cancelled','unknown')),
+  CHECK (actor IN ('user','assistant','tool','human_confirm')),
+  CHECK (confidence IN ('high','medium','low')),
+  CHECK (sensitivity IN ('public','internal','private')));
 
 CREATE TABLE event_source(
   event_id TEXT NOT NULL REFERENCES event(id),
   raw_ref_id TEXT NOT NULL REFERENCES raw_ref(id),
   role TEXT NOT NULL,                                  -- primary|supporting
-  PRIMARY KEY(event_id, raw_ref_id));
+  PRIMARY KEY(event_id, raw_ref_id),
+  CHECK (role IN ('primary','supporting')));
 
 CREATE TABLE work_item(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
@@ -279,7 +291,9 @@ CREATE TABLE project(
   id TEXT PRIMARY KEY, display_name TEXT NOT NULL,
   status TEXT NOT NULL,                                -- active|pending|archived
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-  sensitivity TEXT NOT NULL DEFAULT 'internal');
+  sensitivity TEXT NOT NULL DEFAULT 'internal',
+  CHECK (status IN ('active','pending','archived')),
+  CHECK (sensitivity IN ('public','internal','private')));
 
 CREATE TABLE project_alias(
   alias TEXT NOT NULL, alias_type TEXT NOT NULL,       -- remote|path_hash|name
@@ -302,6 +316,7 @@ CREATE TABLE artifact_version(
   version_at TEXT, version_date_basis TEXT,
   evidence_status TEXT NOT NULL DEFAULT 'unverified',
   UNIQUE(artifact_id, id),
+  CHECK (availability IN ('unverified','available','changed','missing','no_permission')),
   CHECK (archive_state IN ('reference_only','stored','incomplete','unavailable')),
   CHECK (archive_state NOT IN ('stored','incomplete') OR
          (snapshot_ref IS NOT NULL AND archive_hash IS NOT NULL AND archive_verified_at IS NOT NULL)));
@@ -319,31 +334,38 @@ CREATE TABLE evidence(
   claim_scope TEXT NOT NULL,                           -- 这条证据能证明什么（限定量词）
   verified_fact TEXT NOT NULL, status TEXT NOT NULL,
   verified_at TEXT, sensitivity TEXT NOT NULL DEFAULT 'internal',
-  CHECK (artifact_version_id IS NOT NULL OR raw_ref_id IS NOT NULL));
+  CHECK (artifact_version_id IS NOT NULL OR raw_ref_id IS NOT NULL),
+  CHECK (status IN ('model_claim','located','verified','confirmed','contradicted','stale')),
+  CHECK (sensitivity IN ('public','internal','private')));
 
 CREATE TABLE claim(
   id TEXT PRIMARY KEY, period TEXT NOT NULL, project_id TEXT REFERENCES project(id),
   role TEXT NOT NULL, statement TEXT NOT NULL,
   scope TEXT NOT NULL, metric TEXT NOT NULL DEFAULT '{}',
   review_state TEXT NOT NULL, audience TEXT NOT NULL,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  CHECK (review_state IN ('draft','pending_review','approved','rejected','superseded')));
 
 CREATE TABLE claim_evidence(
   claim_id TEXT NOT NULL REFERENCES claim(id),
   evidence_id TEXT NOT NULL REFERENCES evidence(id),
   support TEXT NOT NULL,                               -- full|partial|counter
-  PRIMARY KEY(claim_id, evidence_id));
+  PRIMARY KEY(claim_id, evidence_id),
+  CHECK (support IN ('full','partial','counter')));
 
 CREATE TABLE rule_index(                              -- 缓存，可由 MD 重建
   rule_id TEXT PRIMARY KEY, domain TEXT NOT NULL, title TEXT NOT NULL,
   status TEXT NOT NULL, confidence TEXT NOT NULL,
-  file TEXT NOT NULL, line INTEGER NOT NULL, updated_at TEXT NOT NULL);
+  file TEXT NOT NULL, line INTEGER NOT NULL, updated_at TEXT NOT NULL,
+  CHECK (status IN ('active','proposed','deprecated','conflict')));
 
 CREATE TABLE proposal(
   id TEXT PRIMARY KEY, date TEXT NOT NULL, domain TEXT NOT NULL,
   kind TEXT NOT NULL,                                 -- add|strengthen|conflict|deprecate
   payload TEXT NOT NULL, status TEXT NOT NULL,        -- pending|accepted|rejected
-  decided_at TEXT, decided_by TEXT);
+  decided_at TEXT, decided_by TEXT,
+  CHECK (kind IN ('add','strengthen','conflict','deprecate')),
+  CHECK (status IN ('pending','accepted','rejected')));
 
 CREATE TABLE profile_snapshot(
   id TEXT PRIMARY KEY, period TEXT NOT NULL,          -- 2026-Q4 / 2026-12
@@ -352,7 +374,9 @@ CREATE TABLE profile_snapshot(
   statement TEXT NOT NULL, confidence TEXT NOT NULL,
   evidence_refs TEXT NOT NULL,                        -- JSON: event ids
   created_at TEXT NOT NULL,
-  UNIQUE(period, dimension, statement));
+  UNIQUE(period, dimension, statement),
+  CHECK (dimension IN ('strength','pattern','weakness','style','collab','growth')),
+  CHECK (kind IN ('fact','inference')));
 
 CREATE TABLE run_receipt(
   id TEXT PRIMARY KEY, entry TEXT NOT NULL, mode TEXT NOT NULL,
@@ -360,7 +384,8 @@ CREATE TABLE run_receipt(
   config_hash TEXT NOT NULL, workspace_id TEXT NOT NULL,
   started_at TEXT NOT NULL, finished_at TEXT,
   status TEXT NOT NULL, coverage TEXT NOT NULL DEFAULT '{}',
-  outputs TEXT NOT NULL DEFAULT '[]', error_class TEXT);
+  outputs TEXT NOT NULL DEFAULT '[]', error_class TEXT,
+  CHECK (status IN ('ok','partial','busy','needs_review','failed','version_mismatch')));
 
 CREATE INDEX idx_event_day ON event(occurred_at);
 CREATE INDEX idx_event_project ON event(project_id, occurred_at);
@@ -899,7 +924,7 @@ description: 整理个人 AI 工作记录为日报、项目台账与举证材料
 | Claude Code | `~/.claude/skills/` 或项目 `.claude/skills/` | 官方文档：用户/项目级，逐级向上 |
 | 其他 | 兼容 `~/.agents/skills/` 的客户端 | Agent Skills 规范：目录 + `SKILL.md`，`name` 与目录同名 |
 
-要求：包内**零绝对路径**；脚本用相对定位；根目录解析顺序 `--root` > `AWA_ROOT` > `~/.config/ai-work-archive/config.json` > 当前目录含 `awa.config.json`。写操作必须显式根目录，禁止默认写当前目录。
+要求：包内**零绝对路径**；脚本用相对定位；根目录解析顺序 `--root` > `AWA_ROOT` > `~/.config/ai-work-archive/awa.config.json` > 当前目录含 `awa.config.json`。写操作必须显式根目录，禁止默认写当前目录。
 
 ### 12.4 触发语与旧版隔离
 
