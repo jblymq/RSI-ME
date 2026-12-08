@@ -134,7 +134,9 @@
 
 ```text
 RSI_ME/
-├── AGENTS.md                      # 薄入口：路由 + 红线 + 验收命令
+├── AGENTS.md                      # 薄入口：路由 + 红线 + 验收命令（唯一源）
+├── CLAUDE.md                      # 仅 `@AGENTS.md` 一行导入（Claude Code 入口，对齐 magpie 模式）
+├── .claude/skills/ai-work-archive # 项目级 skill 软链 → skill/ai-work-archive（可被 Claude Code 发现）
 ├── AUTOMATION.md                  # 定时任务使用说明（已成稿）
 ├── awa.config.json                # 本地配置（不入库；示例见附录 B）
 ├── docs/                          # 设计、调研、subsystems/（五份子系统不变量）
@@ -939,8 +941,10 @@ description: 整理个人 AI 工作记录为日报、项目台账与举证材料
 | 客户端 | 路径 | 依据 |
 |---|---|---|
 | ZCode | `~/.zcode/skills/` 或 `~/.agents/skills/` | 本机配置指南：两者均被发现，同名先到先得 |
-| Claude Code | `~/.claude/skills/` 或项目 `.claude/skills/` | 官方文档：用户/项目级，逐级向上 |
+| Claude Code | 项目 `.claude/skills/`（本仓已放软链）；或用户级 `~/.claude/skills/` | 官方文档：用户/项目级，逐级向上 |
 | 其他 | 兼容 `~/.agents/skills/` 的客户端 | Agent Skills 规范：目录 + `SKILL.md`，`name` 与目录同名 |
+
+项目入口：Claude Code 读取根目录 `CLAUDE.md`，本仓只放 `@AGENTS.md` 一行导入（magpie HEAD 4a49c2921 的 `CLAUDE.md` 同为两行导入、23 字节）；AGENTS.md 是唯一路由源，改路由只改它。项目级 `.claude/skills/ai-work-archive` 是指向 `skill/ai-work-archive` 的软链，不复制内容；若某版 Claude Code 不跟随软链，按上方用户级路径安装（README「跨 Agent 使用」给出命令）。
 
 要求：包内**零绝对路径**；脚本用相对定位；根目录解析顺序 `--root` > `AWA_ROOT` > `~/.config/ai-work-archive/awa.config.json` > 当前目录含 `awa.config.json`。写操作必须显式根目录，禁止默认写当前目录。
 
