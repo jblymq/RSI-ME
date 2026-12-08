@@ -1,5 +1,6 @@
 # 个人档案与运行数据不入库（私有）
 archive/
+.archive-test/
 *.db
 *.db-wal
 *.db-shm
