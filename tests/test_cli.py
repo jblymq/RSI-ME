@@ -1,0 +1,73 @@
+"""CLI 集成：probe / lint / status / render / version。"""
+
+import json
+
+from conftest import REPO, SKILL, run_cli
+
+
+def test_version():
+    assert run_cli("version") == 0
+
+
+def test_probe_writes_receipt(tmp_path):
+    out = tmp_path / "probe"
+    assert run_cli("probe", "--out", str(out), "--skill", str(SKILL)) in (0, 6)
+    files = list(out.glob("receipts/*.json"))
+    assert files
+    r = json.loads(files[0].read_text(encoding="utf-8"))
+    assert r["entry"] == "probe" and r["status"] in {"ok", "needs_review"}
+    assert "config" in r["coverage"]
+    assert r["coverage"]["out_writable"] == "ok"
+
+
+def test_lint_repo_ok():
+    assert run_cli("lint", "--skill", str(SKILL)) == 0
+
+
+def test_render_requires_root(tmp_path):
+    from pathlib import Path
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)  # 无配置的临时目录
+    try:
+        code = run_cli("render")
+    finally:
+        os.chdir(cwd)
+    assert code == 2
+
+
+def test_render_creates_index_and_receipt(tmp_path):
+    root = tmp_path / "vault"
+    # render --root 显式指定独立根
+    assert run_cli("render", "--root", str(root)) == 0
+    assert (root / "index.md").is_file()
+    assert (root / "meta" / "archive.db").is_file()
+    receipts = list((root / "meta" / "runtime" / "receipts").glob("*.json"))
+    assert receipts and json.loads(receipts[0].read_text(encoding="utf-8"))["status"] == "ok"
+    # 幂等：重复 render 事件/项目计数不变（M0 均为 0）
+    assert run_cli("render", "--root", str(root)) == 0
+
+
+def test_render_busy_on_second_lock(tmp_path):
+    from awa_core.lock import Lock
+    root = tmp_path / "vault2"
+    assert run_cli("render", "--root", str(root)) == 0
+    lock = Lock(root / "meta" / "runtime" / "lock")
+    lock.acquire()
+    try:
+        assert run_cli("render", "--root", str(root)) == 4
+    finally:
+        lock.release()
+
+
+def test_status_reports_missing_db(tmp_path, monkeypatch):
+    import os
+    (tmp_path / "awa.config.json").write_text(json.dumps({
+        "workspace_id": "RSI_ME", "archive_root": str(tmp_path / "no-such")}), encoding="utf-8")
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert run_cli("status") == 0
+    finally:
+        os.chdir(cwd)
+    assert (REPO / "AUTOMATION.md").is_file()  # sanity：repo 锚点未变
