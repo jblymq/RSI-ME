@@ -3,7 +3,7 @@
 import sqlite3
 
 from awa_core import db as dbm
-from awa_core.schema import CONTRACT_VERSION, EXPECTED_TABLES
+from awa_core.schema import CONTRACT_VERSION, EXPECTED_TABLES, LEDGER_DDL
 
 
 def test_schema_idempotent_and_complete(tmp_path):
@@ -116,3 +116,42 @@ def test_locators_db_separate(tmp_path):
     names = {r[0] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
     assert names == {"locator_map"}
+
+
+def _seed_identity_chain(conn):
+    conn.execute("INSERT INTO source_instance VALUES ('s','zcode','l','v',1,'t')")
+    conn.execute("INSERT INTO batch VALUES ('b','s','a','z','u','committed','v','{}','t','t')")
+    conn.execute("INSERT INTO project VALUES ('p','x','active','t','t','internal')")
+
+
+def _event(conn, eid, title):
+    conn.execute("INSERT INTO event(id,occurred_at,observed_at,tz,kind,status,actor,title,"
+                 "project_id,confidence,batch_id,created_at) VALUES "
+                 "(?,?,?,?,?,?,?,?,?,?,?,?)",
+                 (eid, 't', 't', 'Asia/Shanghai', 'task', 'in_progress', 'user', title,
+                  'p', 'low', 'b', 't'))
+
+
+def test_event_identity_unique_per_anchor_and_slot(tmp_path):
+    """§5.4.1：身份 = (来源, 定位, 锚点, 事实槽)；同键只有一条，一个事件只对应一个身份。"""
+    conn = dbm.connect(tmp_path / "a.db")
+    dbm.ensure_schema(conn)
+    _seed_identity_chain(conn)
+    _event(conn, 'e1', '甲')
+    _event(conn, 'e2', '乙')
+    conn.execute("INSERT INTO event_identity VALUES ('s','loc','a1','base','e1')")
+    conn.execute("INSERT INTO event_identity VALUES ('s','loc','a1','fact-2','e2')")   # 同锚点不同槽
+    conn.commit()
+    for row in (('s', 'loc', 'a1', 'base', 'e1'),      # 同键重复
+                ('s', 'loc', 'a9', 'base', 'e1')):     # 一个事件两个身份
+        try:
+            conn.execute("INSERT INTO event_identity VALUES (?,?,?,?,?)", row)
+        except sqlite3.IntegrityError:
+            continue
+        raise AssertionError(f"应被拒绝: {row}")
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_event_identity_is_in_contract():
+    assert "event_identity" in EXPECTED_TABLES
+    assert "CREATE TABLE IF NOT EXISTS event_identity" in LEDGER_DDL

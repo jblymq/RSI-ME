@@ -1,10 +1,12 @@
 """台账 schema：与 docs/detailed-design.md §5.3 保持一致（单一事实来源是本文件，文档同步更新）。
 
-契约 v2（2026-12-08）：在 v1 基础上把 §5.2 冻结枚举落为 CHECK 约束；
-v1 库无约束，靠版本不匹配拒绝混用（无存量数据，直接重建）。
+契约 v2（2026-12-08）：在 v1 基础上把 §5.2 冻结枚举落为 CHECK 约束。
+契约 v3（2026-12-08）：新增 event_identity（§5.4.1）——事件身份取定位键而非内容，
+标题、类型、日期、分类变化都不改已登记的事件 ID。
+低版本库靠版本不匹配拒绝混用（无存量数据，直接重建）。
 """
 
-CONTRACT_VERSION = 2
+CONTRACT_VERSION = 3
 
 LEDGER_DDL = """
 PRAGMA foreign_keys = ON;
@@ -60,6 +62,12 @@ CREATE TABLE IF NOT EXISTS event_source(
   role TEXT NOT NULL,
   PRIMARY KEY(event_id, raw_ref_id),
   CHECK (role IN ('primary','supporting')));
+
+CREATE TABLE IF NOT EXISTS event_identity(
+  source_instance_id TEXT NOT NULL REFERENCES source_instance(id),
+  locator TEXT NOT NULL, anchor TEXT NOT NULL, fact_slot TEXT NOT NULL,
+  event_id TEXT NOT NULL UNIQUE REFERENCES event(id),
+  PRIMARY KEY(source_instance_id, locator, anchor, fact_slot));
 
 CREATE TABLE IF NOT EXISTS work_item(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
@@ -187,7 +195,7 @@ CREATE TABLE IF NOT EXISTS locator_map(
 
 EXPECTED_TABLES = {
     "meta", "source_instance", "cursor", "batch", "raw_ref", "event",
-    "event_source", "work_item", "project", "project_alias", "artifact",
+    "event_source", "event_identity", "work_item", "project", "project_alias", "artifact",
     "artifact_version", "artifact_preferred", "evidence", "claim",
     "claim_evidence", "rule_index", "proposal", "profile_snapshot",
     "run_receipt",
