@@ -2,7 +2,7 @@
 
 > **建议：把 `RSI_ME` 当成一个小工程来养，magpie 的「AI 自己领活」流程可以借鉴，但它的对象是代码；这里的主要产物是台账和日报。** 拆成两个循环：**档案循环**（定时任务跑采集与整理，产出日报/项目/证据）与**工程循环**（你或开发 agent 改进流程本身）。两者共用工作区，但写权限互斥。
 
-2026-12-08 · v0.2 · 详细实现规格：[详细设计规格 v1.0](detailed-design.md) · 来源与开源核查：[open-source-notes.md](open-source-notes.md) · 任务操作说明：[../AUTOMATION.md](../AUTOMATION.md)
+2026-12-08 · v0.2 · 详细实现规格：[详细设计规格](detailed-design.md) · 来源与开源核查：[open-source-notes.md](open-source-notes.md) · 任务操作说明：[../AUTOMATION.md](../AUTOMATION.md)
 
 ## 1. magpie 对照：借什么，不借什么
 

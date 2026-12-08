@@ -6,9 +6,10 @@
 
 - `contract_version` 存于台账 `meta` 表；代码与库不一致时拒绝执行（exit 7 语义，M1 起用）。
 - 枚举（event.kind/status/actor、sensitivity、availability、evidence.status、claim.review_state、rule.status、run.status）见 detailed-design §5.2，新增必须升版本。
-- ID 规则见 detailed-design §5.4；事件 ID 确定性生成。
+- ID 规则见详细设计 §5.4：M1 按稳定来源身份查找事件，标题、类型、日期和分类不能改变已登记 ID。
 - 状态机：事件 planned→in_progress→done/blocked/cancelled；证据 model_claim→located→verified→confirmed，模型永远只能写前两级。
-- 游标只随事实同事务推进；`upper_bound` 批次创建时固定。
+- 游标只随事实和必要的可重放待核对记录同事务推进；`upper_bound` 批次创建时固定。
+- M2 的分类目录版本独立于 `contract_version`（详细设计 §14.1）；日常类目增删不改表结构。身份映射与分类目录当前均未实现。
 
 ## 当前实现状态
 
