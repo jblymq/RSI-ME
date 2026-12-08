@@ -22,7 +22,8 @@
 2. 改动前先复现：新行为必须先有失败测试（先红后绿）。
 3. 门禁：`make check`（合成样本测试 + lint），绿了才算改完；发布跑 `make check-full`。
 4. 教训写 [engineering/lessons.md](engineering/lessons.md)；提交：英文 Conventional Commits，一笔一目标，正文写 Tests/Run/Not tried，不加 AI 署名。
-5. 发布记录写 [engineering/release.md](engineering/release.md)；定时入口只运行已发布版本。
+5. **push 到远程（github.com/jblymq/RSI-ME）前必须先获用户确认**；本地提交不需要逐笔确认（2026-12-08 用户指示）。
+6. 发布记录写 [engineering/release.md](engineering/release.md)；定时入口只运行已发布版本。
 
 ## 红线
 
