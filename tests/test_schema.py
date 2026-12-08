@@ -68,3 +68,51 @@ def test_version_conflict_rejected(tmp_path):
         assert "contract_version" in str(e)
     else:
         raise AssertionError("版本不匹配应拒绝执行")
+
+
+def test_wal_enabled(tmp_path):
+    conn = dbm.connect(tmp_path / "a.db")
+    assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def _seed_batch(conn):
+    conn.execute("INSERT INTO source_instance VALUES ('s','zcode','l','v',1,'t')")
+    conn.execute("INSERT INTO batch VALUES ('b','s','a','z','u','open','v','{}','t',NULL)")
+
+
+def test_enum_constraints_enforced(tmp_path):
+    conn = dbm.connect(tmp_path / "a.db")
+    dbm.ensure_schema(conn)
+    _seed_batch(conn)
+    try:
+        conn.execute("INSERT INTO project VALUES ('p','x','NOT_A_STATUS','t','t','internal')")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("非法项目状态应被拒绝")
+    conn.execute("INSERT INTO project VALUES ('p','x','active','t','t','internal')")
+    try:
+        conn.execute("INSERT INTO event(id,occurred_at,observed_at,tz,kind,status,actor,title,"
+                     "confidence,batch_id,created_at) VALUES "
+                     "('e','t','t','tz','NOT_KIND','done','user','x','high','b','t')")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("非法事件类型应被拒绝")
+    try:
+        conn.execute("INSERT INTO run_receipt(id,entry,mode,version,contract_version,config_hash,"
+                     "workspace_id,started_at,status) VALUES "
+                     "('r','probe','preview','v',1,'h','w','t','running')")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("运行中状态不应入台账（枚举只有完结态）")
+
+
+def test_locators_db_separate(tmp_path):
+    conn = dbm.connect_locators(tmp_path / "meta" / "locators.db")
+    conn.execute("INSERT INTO locator_map VALUES ('l1','p','s','private')")
+    conn.commit()
+    names = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    assert names == {"locator_map"}

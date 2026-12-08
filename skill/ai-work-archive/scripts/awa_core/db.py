@@ -5,13 +5,24 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from .schema import CONTRACT_VERSION, EXPECTED_TABLES, LEDGER_DDL
+from .schema import CONTRACT_VERSION, EXPECTED_TABLES, LEDGER_DDL, LOCATORS_DDL
 
 
 def connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def connect_locators(db_path: Path) -> sqlite3.Connection:
+    """独立定位库（真实路径/会话 ID）；默认不参与任何导出。"""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(LOCATORS_DDL)
+    conn.commit()
     return conn
 
 
