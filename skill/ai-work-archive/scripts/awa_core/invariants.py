@@ -109,6 +109,30 @@ def check_skill_name(skill_root: Path) -> str | None:
     return None
 
 
+def check_entries(repo_root: Path) -> list[str]:
+    """跨端入口守卫（对齐 §12.3）：
+
+    1. CLAUDE.md 若存在，必须是且仅是一行 `@AGENTS.md` 导入——路由唯一源。
+    2. `.claude/skills/` 下不得出现 skill 复制件（SKILL.md 实体文件）；
+       只允许指向 skill/ 的软链，防止双份内容漂移。
+    """
+    errors: list[str] = []
+    root = Path(repo_root)
+    claude_md = root / "CLAUDE.md"
+    if claude_md.is_file():
+        content = claude_md.read_text(encoding="utf-8")
+        if content != "@AGENTS.md\n":
+            errors.append("CLAUDE.md 必须是一行 @AGENTS.md 导入（路由唯一源，见 §12.3）")
+    links_dir = root / ".claude" / "skills"
+    if links_dir.is_dir():
+        for child in sorted(links_dir.iterdir()):
+            if child.is_symlink():
+                continue
+            if (child / "SKILL.md").is_file():
+                errors.append(f"{child} 是 skill 复制件；只允许软链（防双份漂移）")
+    return errors
+
+
 def check_schema() -> list[str]:
     errors: list[str] = []
     with tempfile.TemporaryDirectory() as td:
@@ -135,5 +159,6 @@ def run_all(repo_root: Path, skill_root: Path) -> dict[str, list[str]]:
         "abs_paths": check_abs_paths(Path(skill_root)),
         "secrets": check_secrets(Path(repo_root)),
         "skill_name": ([e] if (e := check_skill_name(skill_root)) else []),
+        "entries": check_entries(Path(repo_root)),
         "schema": check_schema(),
     }

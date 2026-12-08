@@ -59,6 +59,48 @@ def test_skill_name_matches_dir():
     assert invariants.check_skill_name(SKILL) is None
 
 
+def test_entries_guard_clean():
+    assert invariants.check_entries(REPO) == []
+
+
+def test_entries_claude_md_must_be_bare_import(tmp_path):
+    (tmp_path / "AGENTS.md").write_text("# x", encoding="utf-8")
+    cases = [
+        "@AGENTS.md\n@LESSONS.md\n",        # 额外导入
+        "# 入口\n@AGENTS.md\n",             # 夹带正文
+        "参见 @AGENTS.md\n",                # 非整行导入
+        "请阅读 AGENTS.md\n",               # 没有 @ 导入
+    ]
+    for content in cases:
+        d = tmp_path / str(abs(hash(content)))
+        d.mkdir()
+        (d / "AGENTS.md").write_text("# x", encoding="utf-8")
+        (d / "CLAUDE.md").write_text(content, encoding="utf-8")
+        errs = invariants.check_entries(d)
+        assert len(errs) == 1 and "CLAUDE.md" in errs[0], content
+
+
+def test_entries_claude_md_optional(tmp_path):
+    (tmp_path / "AGENTS.md").write_text("# x", encoding="utf-8")
+    assert invariants.check_entries(tmp_path) == []
+
+
+def test_entries_skill_link_no_copy(tmp_path):
+    skill = tmp_path / "skill" / "ai-work-archive"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: ai-work-archive\n---\n", encoding="utf-8")
+    # 软链：ok
+    (tmp_path / ".claude" / "skills").mkdir(parents=True)
+    (tmp_path / ".claude" / "skills" / "ai-work-archive").symlink_to(skill)
+    assert invariants.check_entries(tmp_path) == []
+    # 复制件：必须拒绝（双份漂移）
+    copy = tmp_path / ".claude" / "skills" / "copy-archive"
+    copy.mkdir()
+    (copy / "SKILL.md").write_text("---\nname: copy-archive\n---\n", encoding="utf-8")
+    errs = invariants.check_entries(tmp_path)
+    assert len(errs) == 1 and "copy-archive" in errs[0]
+
+
 def test_schema_selfcheck_clean():
     assert invariants.check_schema() == []
 
