@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import invariants, receipt
 from .config import Config, ConfigError, find_config, load, resolve_archive_root
-from .db import connect, ensure_schema, open_existing
+from .db import connect, connect_locators, ensure_schema, open_existing
 from .lock import Lock, LockBusy
 from .schema import CONTRACT_VERSION
 
@@ -33,6 +33,10 @@ def _default_skill_root(repo: Path) -> Path:
 
 
 def cmd_probe(args) -> int:
+    """环境自检：硬失败（python/frontmatter/链接/写权限）退出 3；否则 0（§13.1）。
+
+    配置缺失不算失败（probe 是 preview 模式，正式任务建起来之前本就没有配置）。
+    """
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     repo = _find_repo_root(Path.cwd())
@@ -44,7 +48,8 @@ def cmd_probe(args) -> int:
     checks["skill_frontmatter"] = invariants.check_skill_name(skill) or "ok"
     skill_links = invariants.check_links(skill)
     checks["skill_links"] = "ok" if not skill_links else f"broken_{len(skill_links)}"
-    checks["config"] = "absent" if cfg.path is None else f"loaded:{cfg.path.name}"
+    checks["config"] = ("absent" if cfg.source == ""
+                        else f"loaded:{cfg.path.name}" if cfg.path else "env:AWA_ROOT")
     checks["archive_root"] = "unset" if not cfg.archive_root else (
         "placeholder" if "<" in str(cfg.archive_root) else str(Path(str(cfg.archive_root)).expanduser())
     )
@@ -56,17 +61,19 @@ def cmd_probe(args) -> int:
     except OSError as e:
         checks["out_writable"] = f"fail:{e.errno}"
 
+    hard = {k for k in ("python", "skill_frontmatter", "skill_links", "out_writable")}
+    failed = [k for k in hard if checks[k] != "ok"]
     r = receipt.new("probe", "preview", cfg.config_hash, cfg.workspace_id)
-    receipt.finish(r, "ok" if all(v == "ok" for v in checks.values()) else "needs_review",
-                   coverage=checks, outputs=[])
+    receipt.finish(r, "failed" if failed else "ok", coverage=checks, outputs=[],
+                   error_class="probe_hard_fail" if failed else None)
     path = receipt.write(r, out)
-    print(json.dumps({"receipt": str(path), "status": r["status"], "checks": checks},
+    print(json.dumps({"receipt": str(path), "status": r["status"], "checks": checks,
+                      "hard_failures": failed},
                      ensure_ascii=False, indent=2))
-    return 0 if r["status"] == "ok" else 6
+    return 3 if failed else 0
 
 
 def cmd_status(args) -> int:
-    repo = _find_repo_root(Path.cwd())
     cfg = load(Path.cwd())
     db_path = None
     if cfg.archive_root and "<" not in str(cfg.archive_root):
@@ -87,13 +94,17 @@ def cmd_status(args) -> int:
         conn.close()
     elif db_path:
         info["db"] = "missing"
-    lock = Lock(repo / ".awa-lock")
-    held = lock.read()
-    if held:
-        stale = (time.time() - held.get("started_at", 0)) > cfg.lock_stale_minutes * 60
-        info["lock"] = "stale" if stale else "held"
-    else:
-        info["lock"] = "free"
+    # 锁状态来自档案根（与 render 同一路径），不是工程根
+    try:
+        root = resolve_archive_root(cfg)
+        held = Lock(root / "meta" / "runtime" / "lock").read()
+        if held:
+            stale = (time.time() - Lock._active_ts(held)) > cfg.lock_stale_minutes * 60
+            info["lock"] = "stale" if stale else "held"
+        else:
+            info["lock"] = "free"
+    except ConfigError:
+        info["lock"] = "unset"
     print(json.dumps(info, ensure_ascii=False, indent=2))
     return 0
 
@@ -112,6 +123,18 @@ def cmd_lint(args) -> int:
         return 3
     print("lint: ok")
     return 0
+
+
+_NOT_IMPLEMENTED = (
+    "collect", "prepare-batch", "ingest-candidates", "daily", "rules",
+    "review", "profile", "query", "project", "work-item",
+)
+
+
+def cmd_not_implemented(args) -> int:
+    """M0 明确告知未实现，绝不编造输出（对齐 SKILL.md）。"""
+    print(f"{args.cmd}: 未实现（当前 M0；已实现命令见 --help 与 SKILL.md）", file=sys.stderr)
+    return 2
 
 
 def cmd_render(args) -> int:
@@ -135,6 +158,7 @@ def cmd_render(args) -> int:
     try:
         conn = connect(root / "meta" / "archive.db")
         version = ensure_schema(conn)
+        connect_locators(root / "meta" / "locators.db").close()  # 敏感定位独立库（§5.3）
         counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
                   for t in ("event", "project")}
         (root / "index.md").write_text(
@@ -146,6 +170,7 @@ def cmd_render(args) -> int:
             "- 视图由台账重建：详细流程见 skill/ai-work-archive/references/daily.md（M1+）。\n",
             encoding="utf-8",
         )
+        lock.touch()  # 心跳：证明持有者存活路径可用
         receipt.finish(r, "ok", coverage=counts, outputs=["index.md"])
         receipt.write(r, root / "meta" / "runtime", conn)
         print(json.dumps({"status": "ok", "root": str(root), **counts}, ensure_ascii=False))
@@ -172,12 +197,18 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("lint", help="不变量检查：内链/双链、绝对路径、凭据、frontmatter、schema")
     p.add_argument("--skill", help="skill 包路径（默认自动定位）")
+    p.add_argument("--strict", action="store_true",
+                   help="预留：M0 所有发现即为失败，此开关暂无额外效果")
     p.set_defaults(func=cmd_lint)
 
     p = sub.add_parser("render", help="按台账重建视图（需配置 archive_root）")
     p.add_argument("--root", help="显式指定档案根（优先于配置）")
     p.add_argument("--all", action="store_true", help="全量重建（M0 仅 index）")
     p.set_defaults(func=cmd_render)
+
+    for name in _NOT_IMPLEMENTED:
+        sub.add_parser(name, help="未实现（M0），调用返回退出码 2").set_defaults(
+            func=cmd_not_implemented)
 
     sub.add_parser("version", help="打印版本与契约版本").set_defaults(
         func=lambda a: (print(f"awa {receipt.VERSION} (contract v{CONTRACT_VERSION})"), 0)[1]

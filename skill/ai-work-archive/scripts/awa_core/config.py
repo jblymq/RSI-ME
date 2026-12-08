@@ -1,13 +1,19 @@
-"""配置加载与根目录解析：写操作必须显式根目录，禁止默认写当前目录。"""
+"""配置加载与根目录解析：写操作必须显式根目录，禁止默认写当前目录。
+
+解析顺序（对齐 SKILL.md「根目录解析」）：
+`--root`（调用方覆盖）> `AWA_ROOT` 环境变量 > `~/.config/ai-work-archive/awa.config.json` > 工程内 `awa.config.json`（向上找）。
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
 CONFIG_FILENAME = "awa.config.json"
+HOME_CONFIG = Path("~/.config/ai-work-archive") / CONFIG_FILENAME
 
 
 class ConfigError(RuntimeError):
@@ -28,6 +34,7 @@ class Config:
     })
     llm_enabled: bool = False
     path: Path | None = None
+    source: str = ""  # env | home | repo | ""（未配置）
 
     @property
     def config_hash(self) -> str:
@@ -63,12 +70,24 @@ def find_config(start: Path) -> Path | None:
 
 
 def load(start: Path = Path.cwd()) -> Config:
-    """加载配置；文件缺失返回默认值（只读命令可用），含占位符的 archive_root 保留原样。"""
+    """按 AWA_ROOT → 家目录配置 → 工程内配置 的顺序解析；文件缺失返回默认值（只读命令可用）。"""
     c = Config()
+    env_root = os.environ.get("AWA_ROOT", "").strip()
+    if env_root:
+        c.archive_root = env_root
+        c.source = "env"
+        return c
+    home_cfg = HOME_CONFIG.expanduser()
+    if home_cfg.is_file():
+        c.path = home_cfg
+        c.source = "home"
+        _apply(json.loads(home_cfg.read_text(encoding="utf-8")), c)
+        return c
     path = find_config(start)
     if path is None:
         return c
     c.path = path
+    c.source = "repo"
     _apply(json.loads(path.read_text(encoding="utf-8")), c)
     return c
 
