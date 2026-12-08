@@ -84,7 +84,7 @@ def test_collect_idempotent_and_receipt(mini, tmp_path, monkeypatch):
     from awa_core import collect, receipt
     root = tmp_path / "vault"
     monkeypatch.setenv("AWA_ROOT", str(root))
-    r1 = collect.run(source="zcode", db=mini, since=DAY1_MS, until=DAY2_MS)
+    r1 = collect.run(source="zcode", loc=mini, since=DAY1_MS, until=DAY2_MS)
     assert r1["status"] == "ok" and r1["coverage"]["units"] == 3
     batches = list((root / "meta" / "batches").glob("*/units.jsonl"))
     assert batches and (root / "meta" / "archive.db").is_file()
@@ -103,7 +103,7 @@ def test_collect_idempotent_and_receipt(mini, tmp_path, monkeypatch):
     cur = sqlite3.connect(root / "meta" / "archive.db").execute(
         "SELECT position FROM cursor").fetchone()
     assert cur is None                                  # M1 游标不推进
-    r2 = collect.run(source="zcode", db=mini, since=DAY1_MS, until=DAY2_MS)
+    r2 = collect.run(source="zcode", loc=mini, since=DAY1_MS, until=DAY2_MS)
     assert r2["status"] == "ok" and r2["coverage"].get("reused") is True
     n_raw2 = sqlite3.connect(root / "meta" / "archive.db").execute(
         "SELECT COUNT(*) FROM raw_ref").fetchone()[0]
@@ -117,7 +117,7 @@ def test_collect_reuses_external_snapshot(mini, tmp_path, monkeypatch):
     snap = tmp_path / "shared.sqlite"
     zcode.snapshot(mini, snap)
     monkeypatch.setenv("AWA_ROOT", str(tmp_path / "vault"))
-    r = collect.run(source="zcode", db=mini, since=DAY1_MS, until=DAY2_MS, snapshot_path=snap)
+    r = collect.run(source="zcode", loc=mini, since=DAY1_MS, until=DAY2_MS, snapshot_path=snap)
     assert r["status"] == "ok" and r["coverage"]["units"] == 3
     assert snap.is_file()       # 外部快照归调用方管理，不删除
     assert not list((tmp_path / "vault" / "meta" / "runtime" / "snapshots").glob("*.sqlite"))
@@ -127,11 +127,11 @@ def test_adapter_version_change_supersedes_in_place(mini, tmp_path, monkeypatch)
     """口径变更后重采：同一窗口仍只有一个批次（UNIQUE），内容被取代且旧版留档。"""
     from awa_core import collect
     monkeypatch.setenv("AWA_ROOT", str(tmp_path / "vault"))
-    r1 = collect.run(source="zcode", db=mini, since=DAY1_MS, until=DAY2_MS)
+    r1 = collect.run(source="zcode", loc=mini, since=DAY1_MS, until=DAY2_MS)
     assert r1["status"] == "ok"
     batch = r1["coverage"]["batch"]
     monkeypatch.setattr(zcode, "ADAPTER_VERSION", "0.0.1-test")
-    r2 = collect.run(source="zcode", db=mini, since=DAY1_MS, until=DAY2_MS)
+    r2 = collect.run(source="zcode", loc=mini, since=DAY1_MS, until=DAY2_MS)
     assert r2["status"] == "ok", r2.get("error_class")
     assert r2["coverage"]["reused"] is False and r2["coverage"]["superseded"] is True
     assert r2["coverage"]["batch"] == batch          # 批次 ID 稳定
@@ -141,7 +141,7 @@ def test_adapter_version_change_supersedes_in_place(mini, tmp_path, monkeypatch)
     bdir = tmp_path / "vault" / "meta" / "batches" / batch
     assert (bdir / "history.jsonl").is_file()
     assert len(list(bdir.glob("units.superseded-*.jsonl"))) == 1   # 旧口径留档
-    r3 = collect.run(source="zcode", db=mini, since=DAY1_MS, until=DAY2_MS)
+    r3 = collect.run(source="zcode", loc=mini, since=DAY1_MS, until=DAY2_MS)
     assert r3["coverage"]["reused"] is True and r3["coverage"].get("superseded") is False
 
 
@@ -150,6 +150,6 @@ def test_collect_empty_day_is_explicit(mini, tmp_path, monkeypatch):
     from awa_core import collect
     monkeypatch.setenv("AWA_ROOT", str(tmp_path / "vault"))
     start = DAY2_MS + 10 * 86_400_000            # 远离任何样本消息的空窗口
-    r = collect.run(source="zcode", db=mini, since=start, until=start + 86_400_000)
+    r = collect.run(source="zcode", loc=mini, since=start, until=start + 86_400_000)
     assert r["status"] == "ok" and r["coverage"]["units"] == 0
     assert r["coverage"]["empty"] is True and r["coverage"]["cursor"] == "held_until_ingest"
