@@ -1,0 +1,13 @@
+{
+  "contract_version": 1,
+  "workspace_id": "RSI_ME",
+  "timezone": "Asia/Shanghai",
+  "archive_root": "<替换为独立私有根的绝对路径，例如 /home/you/ai-archive>",
+  "lock": {"stale_minutes": 30},
+  "sources": {
+    "zcode": {"enabled": false},
+    "claude": {"enabled": false},
+    "cursor": {"enabled": false}
+  },
+  "llm": {"enabled": false, "provider": "local", "scope": "summary_only"}
+}

@@ -1,0 +1,16 @@
+# 个人档案与运行数据不入库（私有）
+archive/
+*.db
+*.db-wal
+*.db-shm
+.awa-probe/
+awa.config.json
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# 编辑器/系统
+.DS_Store
